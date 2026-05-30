@@ -1,0 +1,80 @@
+version: "3.9"
+
+services:
+  api:
+    build: ./server
+    container_name: dungeoncodex-api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - cache_data:/cache
+    environment:
+      DEBUG:             "true"
+      LOG_LEVEL:         DEBUG
+      CACHE_DB_PATH:     /cache/cache.db
+      OLLAMA_HOST:       http://ollama:11434
+      OLLAMA_MODEL:      ${OLLAMA_MODEL:-phi3:mini}
+      DB_HOST:           ${NAS_IP}
+      DB_PORT:           ${DB_PORT:-3306}
+      DB_NAME:           ${DB_NAME:-dungeoncodex}
+      DB_USER:           ${DB_USER}
+      DB_PASS:           ${DB_PASS}
+      ADMIN_KEY:         ${ADMIN_KEY}
+      SESSION_EXPIRY_DAYS: ${SESSION_EXPIRY_DAYS:-365}
+    depends_on:
+      ollama:
+        condition: service_healthy
+    networks:
+      - internal
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: dungeoncodex-ollama
+    restart: unless-stopped
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - internal
+
+  # ── Dev profile: local MariaDB so you can run without QNAP ──
+  mariadb-dev:
+    image: mariadb:11
+    container_name: dungeoncodex-mariadb-dev
+    profiles: ["dev"]
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASS:-devroot}
+      MARIADB_DATABASE:      ${DB_NAME:-dungeoncodex}
+      MARIADB_USER:          ${DB_USER:-dungeoncodex}
+      MARIADB_PASSWORD:      ${DB_PASS:-devpass}
+    volumes:
+      - mariadb_dev_data:/var/lib/mysql
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+
+volumes:
+  cache_data:
+    name: dungeoncodex_cache
+  ollama_models:
+    name: dungeoncodex_ollama_models
+  mariadb_dev_data:
+    name: dungeoncodex_mariadb_dev
+
+networks:
+  internal:
+    driver: bridge

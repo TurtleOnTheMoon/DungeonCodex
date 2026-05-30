@@ -1,0 +1,26 @@
+version: "3.9"
+
+# Deploy this on the QNAP NAS via Container Station.
+# Volumes map to QNAP shared folders on the RAID array.
+
+services:
+  mariadb:
+    image: mariadb:11
+    container_name: dungeoncodex-mariadb
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASS}
+      MARIADB_DATABASE:      ${DB_NAME:-dungeoncodex}
+      MARIADB_USER:          ${DB_USER:-dungeoncodex}
+      MARIADB_PASSWORD:      ${DB_PASS}
+    volumes:
+      - /share/dungeoncodex/mysql:/var/lib/mysql
+      - /share/dungeoncodex/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
